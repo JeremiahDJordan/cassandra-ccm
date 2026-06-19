@@ -47,8 +47,8 @@ class TestUpdateJavaVersion(ccmtest.Tester):
         # create a directory in temp location
         self.temp_dir = tempfile.TemporaryDirectory()
 
-        # create fake java distribution directories for 7, 8, 11, 17, and 21 in temp directory
-        for jvm_version in [7, 8, 11, 17, 21]:
+        # create fake java distribution directories for 7, 8, 11, 17, 21, and 25 in temp directory
+        for jvm_version in [7, 8, 11, 17, 21, 25]:
             path = self.temp_dir.name + '/java{}'.format(jvm_version)
             Path(path + '/bin').mkdir(parents=True, exist_ok=True)
             # create java executable with a script returning java version
@@ -156,7 +156,7 @@ class TestUpdateJavaVersion(ccmtest.Tester):
             self.assertNotIn(17, get_supported_jdk_versions(cassandra_version, None, True, {'key': 'value'}))
 
     def test_get_available_jdk_versions(self):
-        self.assertDictEqual(get_available_jdk_versions(self._make_env()), {7: 'JAVA7_HOME', 8: 'JAVA8_HOME', 11: 'JAVA11_HOME', 17: 'JAVA17_HOME', 21: 'JAVA21_HOME'})
+        self.assertDictEqual(get_available_jdk_versions(self._make_env()), {7: 'JAVA7_HOME', 8: 'JAVA8_HOME', 11: 'JAVA11_HOME', 17: 'JAVA17_HOME', 21: 'JAVA21_HOME', 25: 'JAVA25_HOME'})
         self.assertDictEqual(get_available_jdk_versions(self._make_env(java_home_version=8, include_homes=[11, 17])), {8: 'JAVA_HOME', 11: 'JAVA11_HOME', 17: 'JAVA17_HOME'})
 
     def _test_java_selection(self, expected_version, path_version, home_version, explicit_version, cassandra_versions, available_homes=None):
@@ -182,7 +182,9 @@ class TestUpdateJavaVersion(ccmtest.Tester):
         # use the highest supported version if there is no current Java command available
         self._test_java_selection(8, None, None, None, ['2.2', '3.0', '3.11'])
         self._test_java_selection(11, None, None, None, ['4.0', '4.1'])
-        self._test_java_selection(17, None, None, None, ['5.0', '5.1'])
+        self._test_java_selection(17, None, None, None, ['5.0'])
+        self._test_java_selection(21, None, None, None, ['5.1'])
+        self._test_java_selection(25, None, None, None, ['7.0'])
 
         self._test_java_selection(8, None, None, None, ['4.0', '4.1'], available_homes=[8])
         self._test_java_selection(11, None, None, None, ['4.0', '4.1'], available_homes=[8, 11])
@@ -214,9 +216,14 @@ class TestUpdateJavaVersion(ccmtest.Tester):
         self._test_java_selection(21, 8, 8, 21, self.all_versions)
         self._test_java_selection(21, 11, 11, 21, self.all_versions)
         self._test_java_selection(21, 17, 17, 21, self.all_versions)
+        self._test_java_selection(25, None, None, 25, self.all_versions)
+        self._test_java_selection(25, 8, 8, 25, self.all_versions)
+        self._test_java_selection(25, 11, 11, 25, self.all_versions)
+        self._test_java_selection(25, 17, 17, 25, self.all_versions)
+        self._test_java_selection(25, 21, 21, 25, self.all_versions)
 
         # fail if the required Java version is not available
-        self._test_java_selection_fail("Cannot find any Java distribution for the current invocation", None, None, None, self.all_versions, available_homes=[21])
+        self._test_java_selection_fail("Cannot find any Java distribution for the current invocation", None, None, None, ['2.2', '3.0', '3.1', '3.11', '4.0', '4.1', '5.0'], available_homes=[21])
         self._test_java_selection_fail("The explicitly requested Java version 11 is not available in the current env", None, None, 11, self.all_versions, available_homes=[8])
 
         # fail if home and path are inconsistent
