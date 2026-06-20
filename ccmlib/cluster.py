@@ -443,15 +443,24 @@ class Cluster(object):
         generate_tokens = common.join_bin(self.get_install_dir(), os.path.join('tools', 'bin'), 'generatetokens')
         cmd_list = [generate_tokens, '-n', str(node_count), '-t', str(self._config_options.get("num_tokens")), '--rf', str(min(3,node_count)), '-p', partitioner]
         process = subprocess.Popen(cmd_list, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=os.environ.copy())
-        # the first line is "Generating tokens for X nodes with" and can be ignored
-        process.stdout.readline()
-
-        for n in range(1,node_count+1):
-            stdout_output = re.sub(r'^.*?:', '', process.stdout.readline().decode("utf-8"))
-            node_tokens = stdout_output.replace('[','').replace(' ','').replace(']','').replace('\n','')
+        # The output has a banner line ("Generating tokens for ...") followed by one
+        # "Node N rack M: [token, token, ...]" line per node. Some JDKs also print unrelated warnings
+        # to stdout (e.g. the Jamm "UseEmptySlotsInSupers" warning under JDK 25), so the banner and
+        # any warnings are not reliably the first lines. Read a line at a time and pick out the token
+        # lines by their bracketed "...: [tokens]" shape, taking exactly one per node.
+        collected = 0
+        while collected < node_count:
+            line = process.stdout.readline()
+            if not line:
+                break
+            line = line.decode("utf-8")
+            if '[' not in line or ']' not in line:
+                continue
+            node_tokens = re.sub(r'^.*?:', '', line).replace('[', '').replace(' ', '').replace(']', '').replace('\n', '')
             tokens.append(node_tokens)
+            collected += 1
 
-        assert 0 < len(tokens), "No tokens generated from invocation: {}".format(str(cmd_list))
+        assert collected == node_count, "Expected {} token lines but parsed {} from invocation: {}".format(node_count, collected, str(cmd_list))
         common.debug("pregenerated tokens from cmd_list: {} are {}".format(str(cmd_list),tokens))
 
     def remove(self, node=None, gently=False):
