@@ -296,7 +296,10 @@ class Cluster(object):
         dcs = []
 
         if use_vnodes is None:
-            self.use_vnodes = len(tokens or []) > 1 or self._more_than_one_token_configured()
+            # A single configured token means single-token mode, not vnodes -- even if num_tokens is
+            # left higher in config (which would otherwise be a contradiction: one initial_token but
+            # num_tokens>1). More than one token, or num_tokens>1 with auto-generated tokens, is vnodes.
+            self.use_vnodes = len(tokens or []) > 1 or (tokens is None and self._more_than_one_token_configured())
         else:
             self.use_vnodes = use_vnodes
 

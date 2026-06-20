@@ -1854,6 +1854,16 @@ class Node(object):
         # Merge options with original yaml data.
         data = common.merge_configuration(data, full_options)
 
+        # num_tokens must agree with the number of configured initial tokens. Enforce this after
+        # merging config options: a test may set num_tokens (e.g. =16 for vnodes) that disagrees
+        # with a single initial_token assigned to the node at populate time, and Cassandra refuses
+        # to start when the two differ.
+        if self.get_base_cassandra_version() >= 1.2:
+            if data.get('initial_token'):
+                data['num_tokens'] = len(str(data['initial_token']).split(','))
+            elif not self.cluster.use_vnodes:
+                data['num_tokens'] = 1
+
         conf_dest = os.path.join(self.get_conf_dir(), common.CASSANDRA_CONF)
         with open(conf_dest, 'w') as f:
             yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
