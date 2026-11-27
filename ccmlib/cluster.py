@@ -440,13 +440,17 @@ class Cluster(object):
         generate_tokens = common.join_bin(self.get_install_dir(), os.path.join('tools', 'bin'), 'generatetokens')
         cmd_list = [generate_tokens, '-n', str(node_count), '-t', str(self._config_options.get("num_tokens")), '--rf', str(min(3,node_count)), '-p', partitioner]
         process = subprocess.Popen(cmd_list, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=os.environ.copy())
-        # the first line is "Generating tokens for X nodes with" and can be ignored
-        process.stdout.readline()
-
-        for n in range(1,node_count+1):
-            stdout_output = re.sub(r'^.*?:', '', process.stdout.readline().decode("utf-8"))
-            node_tokens = stdout_output.replace('[','').replace(' ','').replace(']','').replace('\n','')
-            tokens.append(node_tokens)
+        # one "Node N rack M: [tokens]" line per node, after a "Generating tokens for X nodes with" line and any
+        # warnings the JVM or its agents print
+        generated = 0
+        for line in process.stdout:
+            line = line.decode("utf-8")
+            if re.match(r'^Node \d+ .*: \[', line):
+                node_tokens = re.sub(r'^.*?:', '', line).replace('[','').replace(' ','').replace(']','').replace('\n','')
+                tokens.append(node_tokens)
+                generated += 1
+                if generated == node_count:
+                    break
 
         assert 0 < len(tokens), "No tokens generated from invocation: {}".format(str(cmd_list))
         common.debug("pregenerated tokens from cmd_list: {} are {}".format(str(cmd_list),tokens))
