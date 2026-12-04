@@ -92,7 +92,8 @@ class DseNode(Node):
         dir, v = setup_dse(version, self.cluster.dse_username, self.cluster.dse_password, verbose=verbose)
         return dir
 
-    def address_for_version(self, version):
+    def address_for_current_version(self):
+        # DSE logs addresses without the storage port
         return "{}".format(str(self.address()));
 
     def set_workloads(self, workloads):
@@ -139,6 +140,16 @@ class DseNode(Node):
             self._dse_config_options = common.merge_configuration(self._dse_config_options, values)
         self.import_dse_config_files()
 
+    def watch_log_for_death(self, nodes, from_mark=None, timeout=600, filename='system.log'):
+        """
+        Watch the log of this node until it detects that the provided other
+        nodes are marked dead. DSE logs the other nodes' addresses without
+        their storage port, whatever their version.
+        """
+        tofind = nodes if isinstance(nodes, list) else [nodes]
+        self.watch_log_for(["%s is now [dead|DOWN]" % node.address() for node in tofind],
+                           from_mark=from_mark, timeout=timeout, filename=filename)
+
     def watch_log_for_alive(self, nodes, from_mark=None, timeout=720, filename='system.log'):
         """
         Watch the log of this node until it detects that the provided other
@@ -146,7 +157,9 @@ class DseNode(Node):
 
         We want to provide a higher default timeout when this is called on DSE.
         """
-        super(DseNode, self).watch_log_for_alive(nodes, from_mark=from_mark, timeout=timeout, filename=filename)
+        tofind = nodes if isinstance(nodes, list) else [nodes]
+        self.watch_log_for(["%s.* is now UP" % node.address() for node in tofind],
+                           from_mark=from_mark, timeout=timeout, filename=filename)
 
     def get_launch_bin(self):
         cdir = self.get_install_dir()
