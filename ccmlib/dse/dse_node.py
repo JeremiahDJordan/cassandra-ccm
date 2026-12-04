@@ -85,7 +85,9 @@ class DseNode(Node):
         return [common.join_bin(os.path.join(self.get_install_dir(), 'resources', 'cassandra'), 'bin', 'dse'), toolname]
 
     def get_env(self):
-        return self.make_dse_env(self.get_install_dir(), self.get_path(), self.ip_addr)
+        env = self.make_dse_env(self.get_install_dir(), self.get_path(), self.ip_addr)
+        env.update(self._Node__environment_variables)
+        return env
 
     def node_setup(self, version, verbose):
         from ccmlib.dse.dse_cluster import setup_dse
