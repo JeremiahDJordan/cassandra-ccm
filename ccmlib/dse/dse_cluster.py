@@ -27,7 +27,7 @@ import subprocess
 import tarfile
 import tempfile
 from argparse import ArgumentError
-from distutils.version import LooseVersion
+from ccmlib.version import LooseVersion
 from six.moves import urllib
 
 from ccmlib import common, repository
