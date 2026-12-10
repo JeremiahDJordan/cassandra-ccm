@@ -25,12 +25,13 @@ import shutil
 import tarfile
 import tempfile
 from argparse import ArgumentError
-from distutils.version import LooseVersion
+from six.moves import urllib
 
 from ccmlib import common, repository
 from ccmlib.cluster import Cluster
 from ccmlib.common import ArgumentError, rmdirs
 from ccmlib.hcd.hcd_node import HcdNode
+from ccmlib.version import LooseVersion
 
 try:
     import ConfigParser
@@ -82,6 +83,8 @@ class HcdCluster(Cluster):
 
 
     def __init__(self, path, name, partitioner=None, install_dir=None, create_directory=True, version=None, verbose=False, derived_cassandra_version=None, options=None):
+        self.hcd_username = None
+        self.hcd_password = None
         self.load_credentials_from_file(options.hcd_credentials_file if options else None)
         if options and options.hcd_username:
             self.hcd_username = options.hcd_username
@@ -92,13 +95,13 @@ class HcdCluster(Cluster):
         if derived_cassandra_version:
             self._cassandra_version = derived_cassandra_version
 
-        super(HcdCluster, self).__init__(path, name, partitioner, install_dir, create_directory, version, verbose, options)
+        super(HcdCluster, self).__init__(path, name, partitioner, install_dir, create_directory, version, verbose, options=options)
 
     def can_generate_tokens(self):
         return False
 
     def load_from_repository(self, version, verbose):
-        return setup_hcd(version, verbose)
+        return setup_hcd(version, self.hcd_username, self.hcd_password, verbose)
 
     def load_credentials_from_file(self, hcd_credentials_file):
         # Use .hcd.ini if it exists in the default .ccm directory.
@@ -112,9 +115,9 @@ class HcdCluster(Cluster):
             parser.read(hcd_credentials_file)
             if parser.has_section('hcd_credentials'):
                 if parser.has_option('hcd_credentials', 'hcd_username'):
-                    self.dse_username = parser.get('hcd_credentials', 'hcd_username')
+                    self.hcd_username = parser.get('hcd_credentials', 'hcd_username')
                 if parser.has_option('hcd_credentials', 'hcd_password'):
-                    self.dse_password = parser.get('hcd_credentials', 'hcd_password')
+                    self.hcd_password = parser.get('hcd_credentials', 'hcd_password')
             else:
                 common.warning("{} does not contain a 'hcd_credentials' section.".format(hcd_credentials_file))
 
@@ -159,13 +162,13 @@ def download_hcd_version(version, username, password, verbose=False):
         raise ArgumentError("Unable to uncompress downloaded file: %s" % str(e))
 
 
-def setup_hcd(version, verbose=False):
+def setup_hcd(version, username, password, verbose=False):
     (cdir, version, fallback) = repository.__setup(version, verbose)
     if cdir:
         return (cdir, version)
     cdir = repository.version_directory(version)
     if cdir is None:
-        download_hcd_version(version, verbose=verbose)
+        download_hcd_version(version, username, password, verbose=verbose)
         cdir = repository.version_directory(version)
     return (cdir, version)
 

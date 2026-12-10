@@ -27,7 +27,6 @@ import subprocess
 import tarfile
 import tempfile
 from argparse import ArgumentError
-from distutils.version import LooseVersion
 from six.moves import urllib
 
 from ccmlib import common, repository
@@ -35,6 +34,7 @@ from ccmlib.cluster import Cluster
 from ccmlib.common import rmdirs
 from ccmlib.common import ArgumentError
 from ccmlib.dse.dse_node import DseNode
+from ccmlib.version import LooseVersion
 
 try:
     import ConfigParser
@@ -101,6 +101,8 @@ class DseCluster(Cluster):
 
 
     def __init__(self, path, name, partitioner=None, install_dir=None, create_directory=True, version=None, verbose=False, derived_cassandra_version=None, options=None):
+        self.dse_username = None
+        self.dse_password = None
         self.load_credentials_from_file(options.dse_credentials_file if options else None)
         if options and options.dse_username:
             self.dse_username = options.dse_username
