@@ -624,8 +624,11 @@ class Node(object):
                     if process.returncode != 0:
                         raise RuntimeError()  # Shouldn't reuse RuntimeError but I'm lazy
 
-        with open(log_file) as f:
-            if from_mark:
+        f = open(log_file)
+        rolled_over = False
+        try:
+            # a mark past the end of the log was taken before a rollover
+            if from_mark and from_mark <= os.fstat(f.fileno()).st_size:
                 f.seek(from_mark)
 
             while True:
@@ -651,6 +654,28 @@ class Node(object):
                             if len(tofind) == 0:
                                 return matchings[0] if isinstance(exprs, string_types) else matchings
                 else:
+                    # logback renames the log on rollover; drain the renamed file before reopening it (not on Windows)
+                    if rolled_over:
+                        try:
+                            new_f = open(log_file)
+                        except OSError as e:
+                            if e.errno != errno.ENOENT:
+                                raise
+                        else:
+                            f.close()
+                            f = new_f
+                            rolled_over = False
+                            continue
+                    elif not common.is_win():
+                        try:
+                            rolled_over = not os.path.samestat(os.fstat(f.fileno()), os.stat(log_file))
+                        except OSError as e:
+                            if e.errno != errno.ENOENT:
+                                raise
+                            rolled_over = True
+                        if rolled_over:
+                            continue
+
                     # wait for the situation to clarify, either stop or just a pause in log production
                     time.sleep(1)
 
@@ -677,6 +702,8 @@ class Node(object):
                                 common.debug("{pid} or its child process terminated. watch_for_logs() for {l} will not continue.".format(
                                     pid=process.pid, l=[e.pattern for e in tofind]))
                                 return None
+        finally:
+            f.close()
 
     def watch_log_for_no_errors(self, exprs, from_mark=None, timeout=600, process=None, verbose=False, filename='system.log'):
         """

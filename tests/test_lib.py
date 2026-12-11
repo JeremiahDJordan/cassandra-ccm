@@ -20,6 +20,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from unittest import mock
 
 import pytest
 import requests
@@ -517,6 +518,44 @@ class TestErrorLogGrepping(ccmtest.Tester):
 
         err = '\n'.join([line1, line2, line3, line4])
         self.assertGreppedLog(err, [[line1], [line2], [line4]])
+
+
+class TestWatchLogFor(ccmtest.Tester):
+
+    class LogDirNode(ccmlib.node.Node):
+        def __init__(self, log_dir):
+            self.name = 'node1'
+            self.log_dir = log_dir
+
+        def log_directory(self):
+            return self.log_dir
+
+    @pytest.mark.skipif(ccmlib.common.is_win(), reason="rollover isn't followed on Windows")
+    def test_follows_log_rollover(self):
+        real_sleep = time.sleep
+        rolled_over = []
+
+        with tempfile.TemporaryDirectory() as log_dir:
+            log_file = os.path.join(log_dir, 'system.log')
+            with open(log_file, 'w') as f:
+                f.write('INFO: before the watch\n')
+
+            # the first sleep comes once the watch has read to the end of system.log
+            def sleep(seconds):
+                if rolled_over:
+                    return real_sleep(seconds)
+                rolled_over.append(True)
+                with open(log_file, 'a') as f:
+                    f.write('INFO: before the rollover\n')
+                os.rename(log_file, os.path.join(log_dir, 'system.log.1'))
+                with open(log_file, 'w') as f:
+                    f.write('INFO: Starting listening for CQL clients\n')
+
+            with mock.patch('ccmlib.node.time.sleep', side_effect=sleep):
+                matches = self.LogDirNode(log_dir).watch_log_for(['before the rollover',
+                                                                  'Starting listening for CQL clients'], timeout=3)
+            self.assertEqual([line for line, _ in matches],
+                             ['INFO: before the rollover\n', 'INFO: Starting listening for CQL clients\n'])
 
 
 class TestCCMCLI(ccmtest.Tester):
