@@ -624,8 +624,11 @@ class Node(object):
                     if process.returncode != 0:
                         raise RuntimeError()  # Shouldn't reuse RuntimeError but I'm lazy
 
-        with open(log_file) as f:
-            if from_mark:
+        f = open(log_file)
+        rolled_over = False
+        try:
+            # a mark beyond the end of the log was taken before a rollover: watch the new file from its start
+            if from_mark and from_mark <= os.fstat(f.fileno()).st_size:
                 f.seek(from_mark)
 
             while True:
@@ -651,6 +654,19 @@ class Node(object):
                             if len(tofind) == 0:
                                 return matchings[0] if isinstance(exprs, string_types) else matchings
                 else:
+                    if rolled_over:
+                        # the old file is complete once renamed, so the rest of it has been read now
+                        new_f = _open_if_exists(log_file)
+                        if new_f is not None:
+                            f.close()
+                            f = new_f
+                            rolled_over = False
+                            continue
+                    elif _log_rolled_over(f, log_file):
+                        # lines may have been added to the old file since the end of it was read
+                        rolled_over = True
+                        continue
+
                     # wait for the situation to clarify, either stop or just a pause in log production
                     time.sleep(1)
 
@@ -677,6 +693,8 @@ class Node(object):
                                 common.debug("{pid} or its child process terminated. watch_for_logs() for {l} will not continue.".format(
                                     pid=process.pid, l=[e.pattern for e in tofind]))
                                 return None
+        finally:
+            f.close()
 
     def watch_log_for_no_errors(self, exprs, from_mark=None, timeout=600, process=None, verbose=False, filename='system.log'):
         """
@@ -2375,6 +2393,29 @@ def _get_load_from_info_output(info):
         raise RuntimeError(msg)
 
     return float(load_num) * load_mult
+
+
+def _log_rolled_over(f, log_file):
+    """
+    Whether the log file open as f is no longer the file at log_file: logback renames the log when it rolls it over
+    (daily or at its size limit) and writes on in a new file.
+    """
+    if common.is_win():
+        return False
+    try:
+        return os.fstat(f.fileno()).st_ino != os.stat(log_file).st_ino
+    except OSError:
+        # between the rename and the creation of the new file
+        return False
+
+
+def _open_if_exists(path):
+    try:
+        return open(path)
+    except (IOError, OSError) as e:
+        if e.errno == errno.ENOENT:
+            return None
+        raise
 
 
 def _grep_log_for_errors(log):
