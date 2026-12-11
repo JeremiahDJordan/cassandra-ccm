@@ -23,14 +23,15 @@ from ccmlib.cmds.cluster_cmds import ClusterAddCmd
 ARGS = ['-i', '127.0.0.2', '-j', '7200', '-d', 'dc1', 'node2']
 
 
-@pytest.mark.parametrize('flag', ['--dse', '--hcd'])
-def test_add_accepts_the_cluster_type_flags(flag):
+@pytest.mark.parametrize('flag,dest', [('--dse', 'dse_node'), ('--hcd', 'hcd_node')])
+def test_add_accepts_the_cluster_type_flags(flag, dest):
     parser = ClusterAddCmd().get_parser()
 
     options, args = parser.parse_args([flag] + ARGS)
 
     assert args == ['node2']
     assert options.itfs == '127.0.0.2'
+    assert getattr(options, dest)
 
 
 def test_add_without_a_cluster_type_flag_is_unchanged():

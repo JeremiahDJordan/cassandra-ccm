@@ -101,33 +101,52 @@ class HcdCluster(Cluster):
         return False
 
     def load_from_repository(self, version, verbose):
-        return setup_hcd(version, self.hcd_username, self.hcd_password, verbose)
+        username, password = get_hcd_credentials(self)
+        return setup_hcd(version, username, password, verbose)
 
     def load_credentials_from_file(self, hcd_credentials_file):
-        # Use .hcd.ini if it exists in the default .ccm directory.
-        if hcd_credentials_file is None:
-            creds_file = os.path.join(common.get_default_path(), '.hcd.ini')
-            if os.path.isfile(creds_file):
-                hcd_credentials_file = creds_file
-
-        if hcd_credentials_file is not None:
-            parser = ConfigParser.RawConfigParser()
-            parser.read(hcd_credentials_file)
-            if parser.has_section('hcd_credentials'):
-                if parser.has_option('hcd_credentials', 'hcd_username'):
-                    self.hcd_username = parser.get('hcd_credentials', 'hcd_username')
-                if parser.has_option('hcd_credentials', 'hcd_password'):
-                    self.hcd_password = parser.get('hcd_credentials', 'hcd_password')
-            else:
-                common.warning("{} does not contain a 'hcd_credentials' section.".format(hcd_credentials_file))
+        username, password = _read_credentials_from_file(hcd_credentials_file)
+        if username is not None:
+            self.hcd_username = username
+        if password is not None:
+            self.hcd_password = password
 
     def create_node(self, name, auto_bootstrap, thrift_interface, storage_interface, jmx_port, remote_debug_port, initial_token, save=True, binary_interface=None, byteman_port='0', environment_variables=None, derived_cassandra_version=None, **kwargs):
         return HcdNode(name, self, auto_bootstrap, thrift_interface, storage_interface, jmx_port, remote_debug_port, initial_token, save, binary_interface, byteman_port, environment_variables=environment_variables, derived_cassandra_version=derived_cassandra_version, **kwargs)
 
     def cassandra_version(self):
-        if self._cassandra_version is None:
+        if getattr(self, '_cassandra_version', None) is None:
             self._cassandra_version = get_hcd_cassandra_version(self.get_install_dir())
         return self._cassandra_version
+
+
+def _read_credentials_from_file(hcd_credentials_file):
+    username = None
+    password = None
+    # Use .hcd.ini if it exists in the default .ccm directory.
+    if hcd_credentials_file is None:
+        creds_file = os.path.join(common.get_default_path(), '.hcd.ini')
+        if os.path.isfile(creds_file):
+            hcd_credentials_file = creds_file
+
+    if hcd_credentials_file is not None:
+        parser = ConfigParser.RawConfigParser()
+        parser.read(hcd_credentials_file)
+        if parser.has_section('hcd_credentials'):
+            if parser.has_option('hcd_credentials', 'hcd_username'):
+                username = parser.get('hcd_credentials', 'hcd_username')
+            if parser.has_option('hcd_credentials', 'hcd_password'):
+                password = parser.get('hcd_credentials', 'hcd_password')
+        else:
+            common.warning("{} does not contain a 'hcd_credentials' section.".format(hcd_credentials_file))
+    return (username, password)
+
+
+def get_hcd_credentials(cluster):
+    # Upgrade tests can switch cluster.__class__ or node.__class__ without running HcdCluster.__init__.
+    if not hasattr(cluster, 'hcd_username'):
+        cluster.hcd_username, cluster.hcd_password = _read_credentials_from_file(None)
+    return (cluster.hcd_username, cluster.hcd_password)
 
 
 def download_hcd_version(version, username, password, verbose=False):

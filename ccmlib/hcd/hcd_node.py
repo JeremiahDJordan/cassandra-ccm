@@ -98,8 +98,9 @@ class HcdNode(Node):
         return env
 
     def node_setup(self, version, verbose):
-        from ccmlib.hcd.hcd_cluster import setup_hcd
-        dir, v = setup_hcd(version, self.cluster.hcd_username, self.cluster.hcd_password, verbose=verbose)
+        from ccmlib.hcd.hcd_cluster import get_hcd_credentials, setup_hcd
+        username, password = get_hcd_credentials(self.cluster)
+        dir, v = setup_hcd(version, username, password, verbose=verbose)
         return dir
 
     def get_launch_bin(self):

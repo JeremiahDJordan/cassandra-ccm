@@ -29,6 +29,7 @@ import pytest
 from six.moves import urllib
 
 from ccmlib import common, repository
+from ccmlib.cluster import Cluster
 from ccmlib.dse.dse_cluster import DseCluster
 from ccmlib.hcd.hcd_cluster import HcdCluster
 from ccmlib.version import LooseVersion
@@ -238,3 +239,68 @@ def test_rejected_credentials_are_reported_as_an_invalid_url(product, downloads,
     with pytest.raises(common.ArgumentError, match='Invalid url {}.*401'.format(server.base)):
         _create(product, clusters_dir, options)
 
+
+def _cassandra_cluster(tmp_path, clusters_dir):
+    install_dir = tmp_path / 'cassandra-4.0.11'
+    (install_dir / 'bin').mkdir(parents=True)
+    (install_dir / 'conf').mkdir()
+    (install_dir / '0.version.txt').write_text('4.0.11\n')
+    return Cluster(clusters_dir, 'test', install_dir=str(install_dir))
+
+
+@PRODUCTS
+def test_credentials_are_loaded_when_cluster_class_is_switched(product, downloads, ccm_home, tmp_path, clusters_dir):
+    server = downloads(product, credentials=('eve', 'upgrade-pw'))
+    _write_credentials(ccm_home, product, 'eve', 'upgrade-pw')
+    cluster = _cassandra_cluster(tmp_path, clusters_dir)
+    cluster.__class__ = product.cluster_class
+
+    cluster.set_install_dir(version=VERSION)
+
+    assert os.path.isfile(os.path.join(cluster.get_install_dir(), 'bin', product.script))
+    assert cluster.cassandra_version() == LooseVersion('4.0.11')
+    assert len(server.authorized_requests()) == 1
+
+
+@PRODUCTS
+def test_ungated_download_works_when_cluster_class_is_switched(product, downloads, tmp_path, clusters_dir):
+    server = downloads(product)
+    cluster = _cassandra_cluster(tmp_path, clusters_dir)
+    cluster.__class__ = product.cluster_class
+
+    cluster.set_install_dir(version=VERSION)
+
+    assert os.path.isfile(os.path.join(cluster.get_install_dir(), 'bin', product.script))
+    assert cluster.cassandra_version() == LooseVersion('4.0.11')
+    assert server.authorized_requests() == []
+
+
+@PRODUCTS
+def test_node_setup_uses_cluster_credentials(product, downloads, ccm_home):
+    server = downloads(product, credentials=('frank', 'node-pw'))
+    _write_credentials(ccm_home, product, 'bob', 'wrong')
+    cluster = product.cluster_class.__new__(product.cluster_class)
+    setattr(cluster, product.name + '_username', 'frank')
+    setattr(cluster, product.name + '_password', 'node-pw')
+    node_cls = product.cluster_class.getNodeClass()
+    node = node_cls.__new__(node_cls)
+    node.cluster = cluster
+
+    cdir = node.node_setup(VERSION, False)
+
+    assert os.path.isfile(os.path.join(cdir, 'bin', product.script))
+    assert len(server.authorized_requests()) == 1
+
+
+@PRODUCTS
+def test_node_setup_loads_credentials_when_cluster_lacks_them(product, downloads, ccm_home):
+    server = downloads(product, credentials=('grace', 'file-node-pw'))
+    _write_credentials(ccm_home, product, 'grace', 'file-node-pw')
+    node_cls = product.cluster_class.getNodeClass()
+    node = node_cls.__new__(node_cls)
+    node.cluster = Cluster.__new__(Cluster)
+
+    cdir = node.node_setup(VERSION, False)
+
+    assert os.path.isfile(os.path.join(cdir, 'bin', product.script))
+    assert len(server.authorized_requests()) == 1
