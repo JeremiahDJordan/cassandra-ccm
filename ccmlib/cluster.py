@@ -556,7 +556,8 @@ class Cluster(object):
                 node_wait_for_binary_proto = (self.can_generate_tokens() and self.use_vnodes and node.initial_token is None)
                 p = node.start(update_pid=False, jvm_args=jvm_args, jvm_version=jvm_version,
                                profile_options=profile_options, verbose=verbose, quiet_start=quiet_start,
-                               allow_root=allow_root, wait_for_binary_proto=node_wait_for_binary_proto)
+                               allow_root=allow_root, wait_for_binary_proto=node_wait_for_binary_proto,
+                               wait_other_notice=wait_other_notice)
 
                 # Prior to JDK8, starting every node at once could lead to a
                 # nanotime collision where the RNG that generates a node's tokens

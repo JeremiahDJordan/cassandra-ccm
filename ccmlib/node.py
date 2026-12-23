@@ -839,7 +839,8 @@ class Node(object):
           - no_wait: by default, this method returns when the node is started and listening to clients.
             If no_wait=True, the method returns sooner.
           - wait_other_notice: if truthy, this method returns only when all other live node of the cluster
-            have marked this node UP. if an integer, sets the timeout for how long to wait
+            have marked this node UP and this node has marked them UP. if an integer, sets the timeout for how long
+            to wait
           - replace_token: start the node with the -Dcassandra.replace_token option.
           - replace_address: start the node with the -Dcassandra.replace_address option.
         """
@@ -992,6 +993,14 @@ class Node(object):
         elif wait_other_notice:
             for node, mark in marks:
                 node.watch_log_for_alive(self, from_mark=mark)
+
+        # and for this node to observe them, so that a client can use it with them at once
+        if marks:
+            peers = [node for node, _ in marks]
+            if common.is_int_not_bool(wait_other_notice):
+                self.watch_log_for_alive(peers, from_mark=self.mark, timeout=wait_other_notice)
+            else:
+                self.watch_log_for_alive(peers, from_mark=self.mark)
 
         # if requested wait for binary protocol to start
         if common.is_int_not_bool(wait_for_binary_proto):
