@@ -22,6 +22,7 @@ import itertools
 import os
 import random
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -34,7 +35,7 @@ import yaml
 from six import print_
 
 from ccmlib import common, extension, repository
-from ccmlib.node import Node, NodeError, TimeoutError
+from ccmlib.node import Node, NodeError, TimeoutError, ToolError, handle_external_tool_process
 from six.moves import xrange
 try:
     from urllib.parse import urlparse
@@ -652,6 +653,25 @@ class Cluster(object):
                 node.nodetool(nodetool_cmd)
         return self
 
+    def nodetool_together(self, nodetool_cmd, nodes=None):
+        """
+        Runs the command at the same time on the nodes, every running one by default, and waits for all of them. Raises a
+        ToolError that names each node on which it failed.
+        """
+        if nodes is None:
+            nodes = [node for node in list(self.nodes.values()) if node.is_running()]
+        cmd = ['nodetool'] + shlex.split(nodetool_cmd)
+        processes = [(node, node.nodetool_process(nodetool_cmd)) for node in nodes]
+        failures = []
+        for node, process in processes:
+            try:
+                handle_external_tool_process(process, cmd)
+            except ToolError as e:
+                failures.append((node.name, e))
+        if failures:
+            raise ToolError(cmd, failures[0][1].exit_status, stderr='\n'.join('{}: {}'.format(name, e) for name, e in failures))
+        return self
+
     def allNativePortsMatch(self):
         current_port = None
         for node in self.nodes.values():
@@ -728,10 +748,10 @@ class Cluster(object):
             node.import_config_files()
 
     def flush(self):
-        self.nodetool("flush")
+        self.nodetool_together("flush")
 
     def compact(self):
-        self.nodetool("compact")
+        self.nodetool_together("compact")
 
     def drain(self):
         self.nodetool("drain")
