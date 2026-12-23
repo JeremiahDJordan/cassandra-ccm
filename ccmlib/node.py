@@ -47,6 +47,7 @@ from six.moves import xrange
 logger = logging.getLogger(__name__)
 
 NODE_WAIT_TIMEOUT_IN_SECS = 90
+NODE_STOP_TIMEOUT_IN_SECS = 127
 DEFAULT_UPDATE_PID_TIMEOUT_IN_SECS = int(os.environ.get('CCM_UPDATE_PID_DEFAULT_TIMEOUT', 30))
 
 class Status():
@@ -668,7 +669,7 @@ class Node(object):
                         continue
 
                     # wait for the situation to clarify, either stop or just a pause in log production
-                    time.sleep(1)
+                    time.sleep(.1)
 
                     if error_on_pid_terminated:
                         self.raise_node_error_if_cassandra_process_is_terminated()
@@ -1080,14 +1081,11 @@ class Node(object):
 
             still_running = self.is_running()
             if still_running and wait:
-                wait_time_sec = 1
-                for i in xrange(0, 7):
-                    # we'll double the wait time each try and cassandra should
-                    # not take more than 1 minute to shutdown
-                    time.sleep(wait_time_sec)
+                deadline = time.time() + NODE_STOP_TIMEOUT_IN_SECS
+                while time.time() < deadline:
+                    time.sleep(.1)
                     if not self.is_running():
                         return True
-                    wait_time_sec = wait_time_sec * 2
                 raise NodeError("Problem stopping node %s" % self.name)
             else:
                 return True
