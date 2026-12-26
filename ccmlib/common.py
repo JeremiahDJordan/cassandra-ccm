@@ -783,6 +783,14 @@ def get_supported_jdk_versions_from_dist(install_dir):
     return versions
 
 
+def get_jdk_versions_with_options(install_dir):
+    conf_dir = os.path.join(install_dir, 'conf') if install_dir else None
+    if not conf_dir or not os.path.isdir(conf_dir):
+        return []
+    matches = [re.match(r'jvm(\d+)-server\.options$', name) for name in os.listdir(conf_dir)]
+    return sorted(int(match.group(1)) for match in matches if match)
+
+
 def get_supported_jdk_versions(cassandra_version, install_dir, for_build, env):
     build_versions = None
     if install_dir:
@@ -796,9 +804,10 @@ def get_supported_jdk_versions(cassandra_version, install_dir, for_build, env):
     isCassandraUseJDK11Set = "CASSANDRA_USE_JDK11" in env and (env["CASSANDRA_USE_JDK11"].lower() in ['true', 'yes', 'on'])
     if build_versions is None:
         if cassandra_version and cassandra_version >= LooseVersion('5.0'):
-            build_versions = [11, 17]
-            run_versions = [11, 17]
-            info("Cassandra 5.0+ detected, using Java 11 and 17")
+            # binary distributions of 5.0 have a jvmN-server.options file for each supported Java version
+            build_versions = get_jdk_versions_with_options(install_dir) or [11, 17]
+            run_versions = build_versions
+            info("Cassandra 5.0+ detected, using Java {}".format(build_versions))
         elif cassandra_version and cassandra_version >= LooseVersion('4.0'):
             if isCassandraUseJDK11Set:
                 build_versions = [11]
@@ -958,17 +967,14 @@ def _update_java_version(current_java_version, current_java_home_version,
     return _maybe_set_use_jdk11_env(update_path_in_env(env, env['JAVA_HOME'] + '/bin'), jvm_version, cassandra_version)
 
 
-def assert_jdk_valid_for_cassandra_version(cassandra_version, env=None):
+def assert_jdk_valid_for_cassandra_version(cassandra_version, env=None, install_dir=None):
     jdk_version = float(get_jdk_version(env=env))
-    if cassandra_version >= '5.1':
-        if jdk_version < 11 or 11 < jdk_version < 17 or 17 < jdk_version < 21 or 21 < jdk_version:
-            error('Cassandra {} requires Java 11 or Java 17 or Java 21, found Java {}'.format(cassandra_version, jdk_version))
+    if cassandra_version >= '5.0':
+        supported_versions = get_supported_jdk_versions(cassandra_version, install_dir, False, env or os.environ)
+        if int(jdk_version) not in supported_versions:
+            error('Cassandra {} requires one of Java {}, found Java {}'.format(cassandra_version, supported_versions, jdk_version))
             exit(1)
-    elif cassandra_version >= '4.2':
-        if jdk_version < 11 or 11 < jdk_version < 17 or 17 < jdk_version:
-            error('Cassandra {} requires Java 11 or Java 17, found Java {}'.format(cassandra_version, jdk_version))
-            exit(1)
-    elif '4.0' <= cassandra_version < '4.2':
+    elif cassandra_version >= '4.0':
         if jdk_version < 1.8 or 9 <= jdk_version < 11:
             error('Cassandra {} requires Java 1.8 or Java 11, found Java {}'.format(cassandra_version, jdk_version))
             exit(1)

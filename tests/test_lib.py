@@ -27,7 +27,7 @@ from six import StringIO
 
 import ccmlib
 from ccmlib.cluster import Cluster
-from ccmlib.common import _update_java_version, get_supported_jdk_versions_from_dist, get_supported_jdk_versions, get_available_jdk_versions
+from ccmlib.common import _update_java_version, assert_jdk_valid_for_cassandra_version, get_supported_jdk_versions_from_dist, get_supported_jdk_versions, get_available_jdk_versions
 from ccmlib.node import NodeError
 from ccmlib.version import LooseVersion
 from . import TEST_DIR, ccmtest
@@ -120,10 +120,22 @@ class TestUpdateJavaVersion(ccmtest.Tester):
         self.assertEqual(get_supported_jdk_versions_from_dist(self._make_cassandra_install_dir('6bae4f76fb043b4c3a3886178b5650b280e9a50b', True)), [11, 17])
 
         self.assertIsNone(get_supported_jdk_versions_from_dist(self._make_cassandra_install_dir('cassandra-5.0', False)))
-        self.assertEqual(get_supported_jdk_versions_from_dist(self._make_cassandra_install_dir('cassandra-5.0', True)), [11, 17])
+        # the branch can add versions
+        self.assertEqual(get_supported_jdk_versions_from_dist(self._make_cassandra_install_dir('cassandra-5.0', True))[:2], [11, 17])
 
         self.assertIsNone(get_supported_jdk_versions_from_dist(self._make_cassandra_install_dir('cassandra-4.1', False)))
         self.assertIsNone(get_supported_jdk_versions_from_dist(self._make_cassandra_install_dir('cassandra-4.1', True)))
+
+    def test_supported_jdk_versions_of_binary_dist(self):
+        install_dir = os.path.join(self.temp_dir.name, 'binary-5.0')
+        os.makedirs(os.path.join(install_dir, 'conf'))
+        for name in ['jvm-server.options', 'jvm11-server.options', 'jvm17-server.options', 'jvm21-server.options', 'jvm21-clients.options']:
+            Path(install_dir, 'conf', name).touch()
+        self.assertEqual(get_supported_jdk_versions('5.0.10', install_dir, False, {}), [11, 17, 21])
+
+        assert_jdk_valid_for_cassandra_version('5.0.10', env=self._make_env(java_path_version=21), install_dir=install_dir)
+        with self.assertRaises(SystemExit):
+            assert_jdk_valid_for_cassandra_version('5.0.10', env=self._make_env(java_path_version=8), install_dir=install_dir)
 
     def test_supported_jdk_versions(self):
         for cassandra_version in [None, '2.2', '3.0', '3.1', '4.0', '4.1']:

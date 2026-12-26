@@ -131,7 +131,8 @@ class ClusterCreateCmd(Cmd):
                 parser.error("%s is not a valid cassandra directory. You must define install-dir or version." % options.install_dir)
 
             node_class = extension.get_cluster_class(options.install_dir).getNodeClass()
-            common.assert_jdk_valid_for_cassandra_version(node_class.get_version_from_build(options.install_dir, cassandra=True))
+            common.assert_jdk_valid_for_cassandra_version(node_class.get_version_from_build(options.install_dir, cassandra=True),
+                                                          install_dir=options.install_dir)
 
         if common.is_win() and os.path.exists('c:\windows\system32\java.exe'):
             print_("""WARN: c:\windows\system32\java.exe exists.
